@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>遊びながら英語字幕を読み取って訳す：AIコンパニオンの字幕処理（レビュー用）</title>
+<style>
+:root{--bg:#f7f7f5;--fg:#1a1a1a;--mut:#7a7a75;--line:#e3e3df;--card:#fff;
+--acc:#b4532a}
+@media(prefers-color-scheme:dark){:root{--bg:#16161a;--fg:#e8e8e4;--mut:#9a9a94;
+--line:#2e2e34;--card:#1e1e23;--acc:#e08a5e}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font-size:16px;line-height:1.9;
+font-family:-apple-system,"Segoe UI","Hiragino Sans","Noto Sans JP",sans-serif}
+.note{max-width:620px;margin:0 auto;background:var(--card);padding:40px 16px 120px}
+.bar{max-width:620px;margin:0 auto 22px;background:#fff8e6;border:1px solid #e8d9a8;
+border-radius:8px;padding:13px 17px;font-size:13.5px;line-height:1.8;color:#4a3f1e}
+@media(prefers-color-scheme:dark){.bar{background:#2a2618;border-color:#4a4228;color:#e8dcb8}}
+h1{font-size:28px;line-height:1.5;margin:0 0 30px}
+h2{font-size:21px;margin:52px 0 12px}
+h3{font-size:17px;margin:34px 0 10px}
+p{margin:22px 0}
+img{width:100%;display:block;margin:26px 0 6px;border:1px solid var(--line)}
+.cap{color:var(--mut);font-size:13px;margin:0 0 26px;line-height:1.7}
+blockquote{margin:24px 0;padding:12px 0 12px 18px;border-left:3px solid var(--line);
+color:var(--mut)}
+blockquote p{margin:2px 0}
+code{background:var(--bg);padding:1px 5px;border-radius:3px;font-size:14px}
+ul,ol{margin:22px 0;padding-left:1.5em}li{margin:8px 0}
+hr{border:0;border-top:1px solid var(--line);margin:34px 0}
+a{color:#2a6b7c;word-break:break-all}
+@media(prefers-color-scheme:dark){a{color:#7cc0d0}}
+.card{display:block;border:1px solid var(--line);border-radius:8px;padding:14px 16px;
+margin:24px 0;text-decoration:none;color:var(--fg);background:var(--bg)}
+.card .u{font-size:13px;color:var(--mut);word-break:break-all}
+.card .k{font-size:12px;color:var(--acc);font-weight:600}
+img.eye{margin:0 0 26px;border:0;border-radius:6px}
+</style>
+</head>
+<body>
+<div class="bar"><b>これはレビュー用のページです。</b>note に貼ったときの見え方を620px幅で再現しています。<b>リンクの埋め込み（カード）は、note では URL から作られる</b>ので、ここでは枠だけで示しています。気づいた点があれば教えてください。</div>
+
+<div class="note">
+<img class="eye" src="eyecatch.png?v=60b36806" alt="">
+<h1>遊びながら英語字幕を読み取って訳す：AIコンパニオンの字幕処理</h1>
+<p><b>シリーズ「AIコンパニオン開発（仮）」</b>　英語でゲームを遊ぶために作ったAIコンパニオンの記録です。全5回のうち、この記事は第3回です。</p>
+<ul><li><a href="https://note.com/rosso_blog/n/nf721676907a4">第1回 構想編：AIコンパニオン計画！英語で「GTA6」を遊びたい</a></li><li>第2回 紹介編（公開予定）</li><li><b>第3回 字幕編（この記事）</b></li><li>第4回 顔認識編（公開予定）</li><li>第5回 ナレッジ編（公開予定）</li></ul>
+<p>今回やるのは字幕処理についての話です。</p>
+<img src="img01.png?v=958e49ed" alt="">
+<p class="cap">ゲーム画面の英語字幕をOCRで読み取り、AIコンパニオンのLIVE画面に英語と日本語訳を表示する（場面・字幕・訳は架空）。</p>
+<p>英語版のGTA6には日本語字幕がありません。そこでAIコンパニオンはゲームの英語字幕を読み取って日本語に訳し、LIVE（プレイ中に見るAIコンパニオンの画面）に英語と並べて表示しています。</p>
+<p><b>この記事で扱うこと</b></p>
+<ul><li>ゲームの画面から字幕を読み取る流れ（切り出し・切り替え検知・OCR・多数決）</li><li>インストラクションとセリフの区別、発話者名の扱い</li><li>翻訳モデル（PLaMo 3 Translate）と、口調を直す LoRA</li></ul>
+<p>この記事に出てくるゲームの画面・人物・地名・字幕・訳文は、説明のために作った架空のものです。実際のゲームの画面や台詞ではありません。図の中で例と断ったもの以外の測定値は、実際のゲーム（発売前は前作GTA5の録画、発売後はGTA6）で測ったものです。</p>
+<img src="img02.png?v=c410e091" alt="">
+<p class="cap">AIコンパニオンの全体アーキテクチャ。LLM の印の処理はクラウドの LLM を使い、それ以外はGPU サーバーと PC で動く。</p>
+<p>字幕を読み取ってから、AIコンパニオンのLIVE画面に表示するまでのフローは、次の図のとおりです。</p>
+<img src="img03.png?v=703394b1" alt="">
+<p class="cap">AIコンパニオンのLIVE画面に表示するまでのフロー（場面・字幕・訳は架空）。</p>
+<h2>ゲーム画面から字幕を読み取る</h2>
+<h3>字幕の領域を切り出す</h3>
+<p>キャプチャーボードから取り込んだゲームの映像を、1秒あたり5枚に間引きます。それぞれの画像から、字幕が表示される画面下の中央部分を切り出します。</p>
+<img src="img04.png?v=960a3519" alt="">
+<p class="cap">字幕の領域の切り出し（場面と字幕は架空）。</p>
+<h3>字幕が変わったかをモルフォロジー変換で見分ける</h3>
+<p>切り出した画像を毎回OCRすると、処理が重くなります。かといって、前の画像との差分を取るだけでは、字幕が変わったかどうかは分かりません。ゲーム画面では、字幕の後ろの背景がずっと動いているからです。</p>
+<p>そこで、モルフォロジー変換（トップハット）で、周りより明るく細い線、つまり主に字幕の文字の形を取り出します。前にOCRしたときの文字の形と重ねて一致率を出し、違えば新しい字幕としてOCRします。新しい字幕は、次の多数決のために最初の数回は必ず読み、そのあとは前とほぼ同じなら読みません。</p>
+<img src="img05.png?v=e384c790" alt="">
+<p class="cap">モルフォロジー変換による字幕の変化検出（一致率は架空の画像で計算した例）。</p>
+<p>この処理によって、4割ほどのフレームでOCR処理を省くことができました。</p>
+<h3>何度もOCRして多数決で決める</h3>
+<p>OCRには速さを優先してRapidOCR（PP-OCRv5のmobile版）を使っています。速い代わりに精度はそこそこで、背景が少し変わるだけで読みが変わることがあります。</p>
+<p>そこで、字幕が表示されている間に何度かOCRし、一番多かった読みを採用しています。</p>
+<img src="img06.png?v=e9eb0552" alt="">
+<p class="cap">OCRの多数決（OCRの読みは説明のための例）。</p>
+<p>読み取りの処理（決まった形の読み違いの直しを含む）を、GTA5の録画のうち調整に使っていない52字幕で試すと、字幕全体が一字一句合っていた割合は96.2%でした。</p>
+<h2>GTA6の字幕表示に対応する</h2>
+<p>ここまでで読み取れた文字が、いつも誰かのセリフとは限りません。GTA6には、前作のGTA5やRed Dead Redemption 2にはなかった字幕の表示があり、それに合わせて処理を足したり直したりしました。</p>
+<h3>インストラクションとセリフを表示位置で区別する</h3>
+<p>字幕の欄には誰かのセリフのほかに、「どこへ行け」「何を取れ」といったゲームの指示（インストラクション）も表示されます。混ざったままだと、ゲームの指示を誰かが言ったセリフとして扱ってしまいます。</p>
+<p>GTA6では、セリフは画面の下の中央に表示され、インストラクションはセリフより下、画面の下端の近くに表示されます。この表示位置の違いで区別しています。</p>
+<img src="img07.png?v=beb0230b" alt="">
+<p class="cap">セリフとインストラクションの表示位置（架空の場面と字幕）。</p>
+<p>インストラクションは捨てずに、ナレッジに入れています。どこそこへ行けと言われれば、次はその場所の話になると分かるからです。</p>
+<h3>発話者名、名前のない返事、Stranger</h3>
+<p>GTA6では、設定の「Speaker Names」を有効にすると発話者名が表示され、字幕が「Name: 本文」の形になります。名前とセリフを分けて取り出し、名前をそのセリフの発話者名として使っています。</p>
+<p>実際に遊んでみると、次のような表示がありました。</p>
+<ul><li>発話者名のない行がある。</li><li>名前の分からない人物が何人いても、全員「Stranger」と表示されることがある。</li></ul>
+<p>これらは下の図のルールに従って発話者を割り当てています。白か灰色かは、文字の明るさを上の行と比べて判定しています。</p>
+<img src="img08.png?v=791ca549" alt="">
+<p class="cap">名前のない行とStrangerの扱い（右の欄は処理の決まりを説明するために書いたもの）。</p>
+<h3>字幕以外の文字まで読んでしまう</h3>
+<p>GTA6は画面がとてもリアルになり、字幕の欄の中に、文字の書かれた物が映り込むようになりました。これらの文字までOCRで読み取ってしまい、セリフや発話者名として送られていました。あまりにリアルになったことの弊害です。</p>
+<img src="img09.png?v=26e1a204" alt="">
+<p class="cap">字幕の領域に映り込んだ文字（場面・字幕・読みは架空の例）。</p>
+<p>字幕の文字はいつも決まった大きさの、細い白い線で書かれています。そこで、OCRで文字が検出された領域ごとに、文字の大きさ、明るい部分の割合、周りとの明るさの差を調べ、字幕らしくない文字を除いています。</p>
+<p>この2つの処理を入れた後、誤って字幕として送っていた文字が17行から0行になりました。</p>
+<h2>ゲームに合った翻訳をする</h2>
+<h3>翻訳モデル：PLaMo 3 Translate 0.8B</h3>
+<p>読み取った字幕の翻訳には、PLaMo 3 Translateを使っています。GTA6の発売の少し前、2026年11月5日にPreferred Networks（PFN）がオープンウェイトで公開した、翻訳に特化したモデルです（日本語と英語を含む53言語に対応）。</p>
+<a class="card" href="https://www.preferred.jp/ja/news/pr20261105"><span class="k">リンクの埋め込み（note ではカードになる）</span><br><span class="u">https://www.preferred.jp/ja/news/pr20261105</span></a>
+<p>サイズは4つあり、PFNの評価では、最小の0.8Bでも、日英の翻訳と日本語⇄多言語の翻訳で、総パラメータ数が30倍以上大きいものも含めた既存の翻訳特化LLMを上回っています。</p>
+<img src="img10.png?v=3714068b" alt="">
+<p class="cap">PLaMo 3 Translateと既存の翻訳特化LLMの翻訳品質の比較。日英は社内ベンチマークを含む3つのベンチマークの平均、多言語は FLORES+ chrF++ の14言語の双方向平均で、PFNによる評価（出典：Preferred Networks「<a href="https://www.preferred.jp/ja/news/pr20261105">PFN、世界最高水準のAI翻訳がエッジで可能な大規模言語モデル PLaMo 3 Translate をオープンウェイトで公開</a>」2026年11月5日）。</p>
+<p>開発の経緯と評価の詳しい中身はPFNのテックブログに、0.8Bのモデルは Hugging Face にあります。</p>
+<a class="card" href="https://www.preferred.jp/ja/blog/tech/plamo-3-translate-weight-release"><span class="k">リンクの埋め込み（note ではカードになる）</span><br><span class="u">https://www.preferred.jp/ja/blog/tech/plamo-3-translate-weight-release</span></a>
+<a class="card" href="https://huggingface.co/pfnet/plamo-3-translate-0.8b"><span class="k">リンクの埋め込み（note ではカードになる）</span><br><span class="u">https://huggingface.co/pfnet/plamo-3-translate-0.8b</span></a>
+<p>プレイ中はずっと翻訳し続けるので、軽さと速さを優先して、一番小さい0.8Bを選びました。字幕1行の翻訳にかかる時間は約26ミリ秒です（GTA5の字幕をGPUサーバーで訳して測定）。使ってみて、この用途では0.8Bで十分だと判断しました。</p>
+<h3>ギャングなのに丁寧語：PLaMo 3 TranslateのLoRAを作成</h3>
+<p>0.8Bの訳でもだいぶ良かったのですが、ちょっとだけこだわりたいところがありました。訳文が結構丁寧になることが多かったのです。ギャングなのに丁寧語というのは、あまりうれしくありません。</p>
+<img src="img11.png?v=9c83b85f" alt="">
+<p class="cap">いかつい男のセリフが、やわらかい訳になる例（場面・セリフ・訳は架空。訳は傾向を示すために書いた例）。</p>
+<p>丁寧といっても、「です・ます」で終わる訳は多くありません。目立ったのは、「君」「相棒」といった呼び方や、話し言葉なのに文を「。」で区切るような、やわらかく書き言葉に寄った訳です。これを直すために、PLaMo 3 TranslateのLoRAを作りました。</p>
+<h3>LoRAの学習データの作り方</h3>
+<p>学習には英語のセリフと、それに合う日本語訳のペアが要ります。そこで、前作GTA5の日本語版のプレイ動画から、日本語字幕を集めました。</p>
+<p>まず、日本語字幕をクラウドのLLMのgpt-6-lunaで読み取ります。次に、読み取った日本語字幕を英語に逆翻訳し、それを手がかりに元の英語のセリフを探してペアにします。ただ、英語から日本語への訳は、そのまま訳せばよいというものではありません。公式の日本語字幕も直訳ではないことが多く、意味が大きく離れたペアまで学習させると、訳の意味がずれる傾向まで学習してしまうおそれがあります。そこで、意味がだいたいそのまま通じるペアだけを残しました。こうして残った4,804ペアでLoRAの学習を行いました。</p>
+<img src="img12.png?v=a3ce0e63" alt="">
+<p class="cap">LoRAの学習データの作り方。</p>
+<p>LoRAの学習に使ったペアと、意味が大きく離れているので外したペアは、例えば以下のようになっています。</p>
+<img src="img13.png?v=65464a70" alt="">
+<p>表の英語・直訳・日本語字幕は、説明のために書いた架空の例です。</p>
+<h3>LoRAによる口調の変化</h3>
+<p>LoRAを使うと、訳の言葉づかいは結構悪くなってくれました。下の表はその傾向を説明するために書いた例です。表の下の数値は、困っていたやわらかい訳の特徴（「。」「君」「相棒」）がどれだけ減ったかを、学習に使っていないGTA5の689件で数えた実測値です。</p>
+<img src="img14.png?v=c13e59b5" alt="">
+<p class="cap">LoRAによる口調の変化。</p>
+<p>変わったのは口調で、翻訳の精度が上がったわけではありません。本来の意味と逆になる訳は、LoRAを導入した現在でも残っています。</p>
+<h3>女性の発話者には女性用のLoRAを足す</h3>
+<p>GTA6は主人公の一人が女性で、前作より女性の出番が多くなりました。ところが、GTAの口調に合わせたLoRAで訳すと、女性まで一人称が「俺」になってしまいます。GTAらしい荒っぽさは残しつつ、男性的な一人称や口調にならないようにしたいと考えました。</p>
+<p>そこで女性用のLoRAを作り、発話者が女性の行だけ、GTAの口調のLoRAを組み込んだモデルに足して訳しています。男女は発話者名をもとに判断し、名前だけでは決まらない人物は顔から判定して補っています（詳しくは次回の顔認識編で）。</p>
+<img src="img15.png?v=28e5ccfd" alt="">
+<p class="cap">女性用のLoRAによる口調の変化。</p>
+<p>表の下の数値は、GTA6で女性が発話者の720行を訳して数えた実測値です。直ったのは一人称で、訳全体の質が上がったという意味ではありません。</p>
+<h2>字幕以外の英語も訳す</h2>
+<h3>スマホの通知</h3>
+<p>発売後に遊んでみて、画面の右下にスマホの通知が表示されることに気づきました（当時のメモには「あああああ！右下にスマホ着信ポップアップ！！対応してなかった～～！！」と書いています）。</p>
+<p>今は、通知のカードを見つけて文面を読み取り、送り主を発話者にした1行として、LIVEの字幕の一覧に足しています。通知は略語が多く、PLaMo 3 Translate 0.8Bでは取り違えることがあるので、訳はgpt-6-lunaに任せています。</p>
+<img src="img16.png?v=2a8dc856" alt="">
+<p class="cap">LIVEの字幕の一覧に入った通知（記事用のデモに架空のデータを流した画面）。</p>
+<h3>本や雑誌のページ</h3>
+<p>ゲームの中で本や雑誌のページが映ったときは、LIVEのボタンか音声で頼むと、そのときの画面全体をOCRし、gpt-6-lunaで翻訳して、元の位置に日本語を重ねて表示します。</p>
+<img src="img17.png?v=13a4c298" alt="">
+<p class="cap">本のページの翻訳（架空の小説の抜粋と訳で作った再現）。</p>
+<h2>最後に</h2>
+<p>実際にGTA6を遊んでみると、字幕の取得は爆速でした。ただ、GTA6は字幕の表示やセリフも爆速で、多くの登場人物が一度にしゃべるので大変でした。それでも、爆速だったのでよかったです。</p>
+<p>女性キャラクターのセリフの翻訳については、もう少し調整したかったところです。ただ、今はGTA6をプレイしたいので、一旦このままにしようかなと思います。</p>
+<p><b>次回</b>：第4回 顔認識編（公開予定）。ゲームの登場人物の顔を見分け、名前と発話者に結ぶ仕組みを書きます。</p>
+<p><b>シリーズ「AIコンパニオン開発（仮）」</b></p>
+<ul><li><a href="https://note.com/rosso_blog/n/nf721676907a4">第1回 構想編：AIコンパニオン計画！英語で「GTA6」を遊びたい</a></li><li>第2回 紹介編（公開予定）</li><li><b>第3回 字幕編（この記事）</b></li><li>第4回 顔認識編（公開予定）</li><li>第5回 ナレッジ編（公開予定）</li></ul>
+<p>※弊社はRockstar Gamesとは無関係です。各商標は各社に帰属します</p>
+</div>
+</body>
+</html>

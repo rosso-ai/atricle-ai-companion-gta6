@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>AIコンパニオン開発：顔認識編（レビュー用）</title>
+<style>
+:root{--bg:#f7f7f5;--fg:#1a1a1a;--mut:#7a7a75;--line:#e3e3df;--card:#fff;
+--acc:#b4532a}
+@media(prefers-color-scheme:dark){:root{--bg:#16161a;--fg:#e8e8e4;--mut:#9a9a94;
+--line:#2e2e34;--card:#1e1e23;--acc:#e08a5e}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font-size:16px;line-height:1.9;
+font-family:-apple-system,"Segoe UI","Hiragino Sans","Noto Sans JP",sans-serif}
+.note{max-width:620px;margin:0 auto;background:var(--card);padding:40px 16px 120px}
+.bar{max-width:620px;margin:0 auto 22px;background:#fff8e6;border:1px solid #e8d9a8;
+border-radius:8px;padding:13px 17px;font-size:13.5px;line-height:1.8;color:#4a3f1e}
+@media(prefers-color-scheme:dark){.bar{background:#2a2618;border-color:#4a4228;color:#e8dcb8}}
+h1{font-size:28px;line-height:1.5;margin:0 0 30px}
+h2{font-size:21px;margin:52px 0 12px}
+h3{font-size:17px;margin:34px 0 10px}
+p{margin:22px 0}
+img{width:100%;display:block;margin:26px 0 6px;border:1px solid var(--line)}
+.cap{color:var(--mut);font-size:13px;margin:0 0 26px;line-height:1.7}
+blockquote{margin:24px 0;padding:12px 0 12px 18px;border-left:3px solid var(--line);
+color:var(--mut)}
+blockquote p{margin:2px 0}
+code{background:var(--bg);padding:1px 5px;border-radius:3px;font-size:14px}
+ul,ol{margin:22px 0;padding-left:1.5em}li{margin:8px 0}
+hr{border:0;border-top:1px solid var(--line);margin:34px 0}
+a{color:#2a6b7c;word-break:break-all}
+@media(prefers-color-scheme:dark){a{color:#7cc0d0}}
+.card{display:block;border:1px solid var(--line);border-radius:8px;padding:14px 16px;
+margin:24px 0;text-decoration:none;color:var(--fg);background:var(--bg)}
+.card .u{font-size:13px;color:var(--mut);word-break:break-all}
+.card .k{font-size:12px;color:var(--acc);font-weight:600}
+img.eye{margin:0 0 26px;border:0;border-radius:6px}
+video{width:100%;display:block;margin:26px 0 6px;background:#000}
+.cap.k2{color:var(--acc);font-size:12px;font-weight:600}
+.twitter-tweet{margin:24px auto}
+</style>
+</head>
+<body>
+<div class="bar"><b>これはレビュー用のページです。</b>note に貼ったときの見え方を620px幅で再現しています。<b>リンクの埋め込み（カード）は、note では URL から作られる</b>ので、ここでは枠だけで示しています（X の投稿は X の埋め込みで表示）。気づいた点があれば教えてください。</div>
+
+<div class="note">
+<h1>AIコンパニオン開発：顔認識編</h1>
+<p><b>シリーズ「AIコンパニオン開発（仮）」</b>　英語でゲームを遊ぶために作ったAIコンパニオンの記録です。全5回のうち、この記事は第4回です。</p>
+<ul><li><a href="https://note.com/rosso_blog/n/nf721676907a4">第1回 構想編：AIコンパニオン計画！英語で「GTA6」を遊びたい</a></li><li>第2回 紹介編（公開予定）</li><li>第3回 字幕編（公開予定）</li><li><b>第4回 顔認識編（この記事）</b></li><li>第5回 ナレッジ編（公開予定）</li></ul>
+<p>このシリーズでは、英語版の <a href="https://www.rockstargames.com/VI">Grand Theft Auto VI(GTA6)</a> を遊ぶための AI コンパニオンを作っています。日本人の私たちには、見慣れないアメリカ人の顔は見分けにくいことがあります。登場人物の名前も、なじみのある名前とは限りません。</p>
+<p>私は人の名前や顔を覚えるのがすごく苦手で、小説や漫画、映画でも「この人誰だっけ」となることがよくあります。だから、FF16 のアクティブタイムロア（その場面に関係する人物や用語を、ゲームを止めて確かめられる機能）のように、登場人物を顔写真付きで画面に出したいと考えていました。</p>
+<p>そのためには、顔認識で登場人物の顔を見分ける必要があります。この記事では、そのための技術を解説します。</p>
+<img src="img01.png?v=0376608f" alt="">
+<p class="cap">この記事で作る仕組み。映像に映った顔に、登場人物の名前を付けます（場面と人物は架空）。</p>
+<p>なお、本ブログも例によって、株式会社Rossoの企業ブログという扱いのため、Rockstar Gamesの規約や権利面に配慮し、GTA6の実際のゲーム画像・映像は使用していません。記事中のゲーム画面やキャラクターは、生成AIで作成した架空のものです。人物名・地名・字幕も、説明のために用意した架空のものです。</p>
+<p><b>この記事で扱うこと</b></p>
+<ul><li>実写向けの顔認識モデル（SCRFD・ArcFace）を、ゲームの人物に使う</li><li>外見が変わる人物と、似た顔の別人の扱い</li><li>口の動き・声・字幕の発話者名から、発話者と顔を結ぶ</li></ul>
+<img src="img02.png?v=a58c760c" alt="">
+<p class="cap">AIコンパニオンの全体アーキテクチャ。色の濃い部分が、この記事で説明する顔の処理。LLM の印の処理はクラウドの LLM を使い、それ以外は自宅の GPU サーバーと PC で動く。</p>
+<p>この記事に出てくるゲームの画面・人物・地名・字幕は、説明のために作った架空のものです。実際のゲームの画面や台詞ではありません。類似度の分布は、発売前に GTA5 の録画で測ったものです。</p>
+<h2>人物を特定するまでの4段階</h2>
+<p>映像から人物を特定する処理は、4つの段階に分かれます。顔を見つけ、同じ人の顔をクラスタリングで1つのまとまり（クラスタ）に集め、クラスタを整理して、最後に顔と名前を紐づけます。顔を見つけるのは簡単で、一番難しかったのは名前を付ける段階でした。</p>
+<img src="img03.png?v=f61fe71d" alt="">
+<p class="cap">人物を特定するまでの4段階。</p>
+<h2>実写向けの顔認識モデルを使用</h2>
+<blockquote class="twitter-tweet" data-lang="ja" data-dnt="true"><a href="https://twitter.com/joeseppi_/status/2124575815069548867">https://x.com/joeseppi_/status/2124575815069548867</a></blockquote>
+<p>顔の処理には、オープンソースの顔認識ライブラリ <a href="https://github.com/deepinsight/insightface">InsightFace</a> のモデルを使っています。<a href="https://github.com/deepinsight/insightface/tree/master/detection/scrfd">SCRFD</a> は画面のどこに顔があるかを見つけるモデル、<a href="https://github.com/deepinsight/insightface/tree/master/recognition/arcface_torch">ArcFace</a> は見つけた顔を数値の並び（特徴量）に変えるモデルです。2つの顔の特徴量の類似度（どれだけ似ているか）で、同じ人かどうかを決めます。</p>
+<img src="img04.png?v=75403a99" alt="">
+<p class="cap">顔を見つけて、登録した顔と比べる流れ。</p>
+<p>どちらも実写の人の顔で学習したモデルです。幸い、GTA6 は実写と見間違えるほどリアルな見た目なので、実写向けのモデルをそのまま使えました。</p>
+<p>このモデルを使うと、下の図のように、同じ人と別人とで類似度の山がほぼ分かれます。</p>
+<img src="img05.png?v=ebf931e7" alt="">
+<p class="cap">登録した顔との類似度の分布。正しい人（緑）は右に、別人（赤）と、登録していない人の顔（茶）は左に山があります。</p>
+<h2>顔のクラスタリング</h2>
+<p>顔の照合はうまくいきましたが、同じ人物の顔を1つのクラスタに集めてみると、ゲームならではの問題が出ました。</p>
+<h3>見た目が変わると、別のクラスタになる</h3>
+<p>GTA は強盗をするゲームなので、目出し帽などをかぶることもあります。特に最新作の GTA6 では、強盗をしたときの服装を警察が覚えているので、服装をこまめに変える必要があります。それくらい、今作では服装やファッションが大事です。見た目が変わると、同じ人でも素顔とは別のクラスタになりました。深くうつむいた顔や、帽子とサングラスを着けた顔も同じです。素顔との類似度が下がり、別の人としてまとめられてしまいます。</p>
+<img src="img06.png?v=9038daee" alt="">
+<p class="cap">同じ人物でも、深くうつむく・帽子とサングラスを着ける・目出し帽をかぶると、素顔とは別のクラスタになります。</p>
+<h3>目出し帽をかぶると、別人が混ざる</h3>
+<p>逆に、2人とも目出し帽をかぶると、2人の顔が1つのクラスタに混ざります。目と口のまわりしか見えないので、混ざったクラスタは今も顔だけでは分けられません。</p>
+<img src="img07.png?v=0040ea8a" alt="">
+<p class="cap">2人がそれぞれ目出し帽をかぶると、1つのクラスタに混ざります。</p>
+<h3>同じ画面に映った2人は別人</h3>
+<p>素顔どうしでよく似ている別人をどう見分けるかについても、工夫をしました。似ているクラスタどうしを線でつないで、同じ人の候補として並べます。そのうえで、同じ画面に何度か一緒に映ったクラスタどうしの線は消します。同じ画面に同時に映っているなら、どれだけ顔が似ていても別人だからです。こうして、一緒に映ったことのある似た顔の別人は、同じ人の候補から外せます。</p>
+<img src="img08.png?v=b403c139" alt="">
+<p class="cap">似ているクラスタを線でつなぎ、同じ画面に一緒に映った2人の線は消します。</p>
+<p>なお、鏡や写真に映った顔は、その人自身と同じ画面に映るので、別人と判定されてしまいます。</p>
+<h2>口の動きと字幕の発話者名で、顔に名前を紐づける</h2>
+<p>ここまでで分かるのは、どの顔とどの顔が同じ人か、というところまでです。名前を付けるために、2つの手がかりを組み合わせました。</p>
+<p>1つは、話している人の判定です。話している間は、だいたい口が動いています。<a href="https://github.com/Junhua-Liao/Light-ASD">Light-ASD</a> は映像と音声から、画面に映っている人のうち誰が話しているかを判定するモデルです。これを使って、字幕が出ている間に発話していた人物の顔を特定します。</p>
+<video src="F04-09_asd.mp4?v=323f9e73" poster="F04-09_asd_poster.jpg?v=dd307a54" controls playsinline preload="metadata"></video><p class="cap k2">動画（note では YouTube の埋め込みになる）</p>
+<p>話している人の判定。架空の2人（左が Dante、右が Jules）の会話を、動画生成 AI の <a href="https://huggingface.co/MiniMaxAI/MiniMax-H3">MiniMax H3</a> で作り（映像も声も AI で生成したものです）、Light-ASD に入れました。枠の下の数字が Light-ASD の点数で、点数が一番高く、しきい値を超えた顔の枠を緑にしています。下の字幕と、緑の枠の上の名前は、説明のために重ねたものです。</p>
+<p>もう1つは、字幕の発話者名です。GTA6 の字幕には、設定で「Dante: …」のように発話者名を出せます。</p>
+<img src="img09.png?v=0430875d" alt="">
+<p class="cap">字幕の発話者名と、その間に話していた顔を組にして、クラスタに名前を付けます。</p>
+<p>この2つを組み合わせると、「Dante」の字幕が出ている間に話していた顔は Dante だ、と分かります。同じ名前と同じクラスタの組み合わせが何度も出たら、そのクラスタにその名前を付けます。</p>
+<h2>名前が呼ばれた前後に映った顔</h2>
+<p>字幕に発話者名が出ないゲームのために、別の手がかりも作りました。会話の中で名前が呼ばれたとき、その前後に映っていることが多い顔を、その名前の人の候補にします。呼ばれた人は、その場面に映っていることが多いからです。</p>
+<img src="img10.png?v=1bb37a2c" alt="">
+<p class="cap">名前が呼ばれた前後に映っていた割合を、ふだん映っている割合と比べます。</p>
+<p>脇役なら、正しい名前が候補に挙がりやすくなります（ただし、主人公には向きません。主人公は私が操作しているため、ほぼすべての場面で画面に映っており、名前を呼ばれても頻度の差が出ないからです）。</p>
+<h2>REWIND で、顔に名前を登録する</h2>
+<p>録画を遡る画面 REWIND では、自動で名前が付かなかった顔をクラスタごとに並べ、名前の候補を出します。私が見て「この人」を押せば、そのクラスタの顔（大きく正面に近いもの）がその名前で登録されます。素顔とは別のクラスタに割れた顔も、ここで同じ名前を付けられます。こうして、名前の分からない人を確かめて登録できるようにしました。</p>
+<img src="img11.png?v=cebe81eb" alt="">
+<p class="cap">名前の分からない顔のクラスタと、名前の候補。帽子とサングラスの顔に、Dante が候補の1位に出ています（記事用のデモの画面で、数値はテスト用の値です）。</p>
+<h2>「さっきの金髪の人は誰？」と見た目で探す</h2>
+<p>名前を思い出せない人を、見た目の特徴を言葉にして探すこともできます。たとえば「さっきの金髪の人は誰？」と聞くと、直近に映った人の画像から、金髪の人を探して答えます。</p>
+<p>使っているのは Google のオープンモデル <a href="https://huggingface.co/google/embeddinggemma-2">EmbeddingGemma 2</a> です。画像と文を同じ形の数値の並び（ベクトル）に変えられるので、人物の画像と質問の文がどれだけ近いかを比べられます。このモデルも GPU サーバーで動かしています。</p>
+<img src="img12.png?v=3bbecd31" alt="">
+<p class="cap">見た目の特徴を言葉にして人物を探す。</p>
+<h2>顔アイコンを見やすくする</h2>
+<p>顔に名前が付くと、相関図の人物と、台詞の一覧の発話者の横に、顔のアイコンが出ます。</p>
+<p>GTA6 は映像がリアルな分、暗い場面が多く、そのまま切り出したアイコンの顔も暗くて見づらくなってしまいます。そこで、同じ人の顔の中から、明るさや背景との差を見て、見分けやすい顔を選ぶようにしました。</p>
+<img src="img13.png?v=480c72e1" alt="">
+<p class="cap">暗い顔から見分けやすい顔を選び、背景を消すまで。</p>
+<p>さらに、台詞の一覧のアイコンは、画像から人物だけを切り抜くモデル <a href="https://github.com/ZhengPeng7/BiRefNet">BiRefNet</a>（<a href="https://huggingface.co/ZhengPeng7/BiRefNet_lite">軽量版</a>）で背景を消し、人物の形のまま出しています。小さなアイコンでも、顔が背景に紛れません。</p>
+<h2>最後に</h2>
+<p>主要な登場人物の顔認識は、比較的簡単にできました。</p>
+<p>ただ、実際に GTA6 を遊んでみると、登場人物たちは想像以上に本物の人間のような会話をしています。会話の中には、私がまだ知らない人物の名前がよく出てきます。近所の人の名前が出てきて、こんな人にも名前があったのかと気づくこともありました。その辺を歩いている通行人どうしの会話でも、急に人の名前が出てきます。</p>
+<p>会話の中で名前が呼ばれていても、字幕の発話者名は「Stranger」のままということも多くあります。登場人物の顔と名前を把握するのは、想像していた以上に大変でした。</p>
+<p>X などの SNS では、GTA6 の画像なのか実写なのか見分けがつかない、という話題をよく目にします。私も見分けがつかないことが多く、GTA6 とは関係なく投稿された実写の画像に「GTA6 みたい」という反応が付いているのも見かけます。それくらい GTA6 の映像はリアルです。</p>
+<blockquote class="twitter-tweet" data-lang="ja" data-dnt="true"><a href="https://twitter.com/IGN/status/2125728704257049087">https://x.com/IGN/status/2125728704257049087</a></blockquote>
+<p>顔認識でも、実写向けのモデルを GTA6 の登場人物の顔にそのまま使えたのは、とても助かりました。</p>
+<p>実際に使ってみて気になったのは、想像以上に暗い場面が多いことです。GTA6 には夜の場面が多く、夜の湖畔など、暗い場所でしか会わない登場人物もいます。せっかく顔アイコンを出しても、顔が暗くて見づらいことがありました。</p>
+<p>顔認識そのものの精度には満足していますが、顔アイコンの見やすさには、まだ課題があると感じています。</p>
+<p>字幕に発話者名が出ても、その人の顔をすぐには特定できないことも結構ありました。特にクラブのように何十人もいる場所では、一人ひとりが本物の人間のように踊ったり、話したりしています。</p>
+<p>こういう場面では、口の動きから話している人を判定するモデルがうまく働かないことがあり、字幕の名前と顔を紐づけるのに苦労しました。こうした場面はなかなか解決が難しく、あとはその人と二人きりになって、カメラに大きく映る場面が来るのを祈るばかりです。</p>
+<p>それでも、顔も名前も覚えるのが苦手な私にとって、顔認識の仕組みは GTA6 を遊ぶうえでとても役立っています。顔認識の精度にも満足しています。顔のクラスタリングや顔と名前の紐づけなど、面白いロジックを扱えたのも、とても勉強になりました。</p>
+<p><b>次回</b>：第5回 ナレッジ編（公開予定）。遊びながら人物・関係・出来事を積み上げ、その時点の情報で表示・回答する仕組みを書きます。</p>
+<p><b>シリーズ「AIコンパニオン開発（仮）」</b></p>
+<ul><li><a href="https://note.com/rosso_blog/n/nf721676907a4">第1回 構想編：AIコンパニオン計画！英語で「GTA6」を遊びたい</a></li><li>第2回 紹介編（公開予定）</li><li>第3回 字幕編（公開予定）</li><li><b>第4回 顔認識編（この記事）</b></li><li>第5回 ナレッジ編（公開予定）</li></ul>
+<p>※弊社はRockstar Gamesとは無関係です。各商標は各社に帰属します</p>
+</div>
+<script async src="https://platform.twitter.com/widgets.js" charset="utf-8"></script>
+</body>
+</html>

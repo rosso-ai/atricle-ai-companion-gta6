@@ -45,6 +45,7 @@ video{width:100%;display:block;margin:26px 0 6px;background:#000}
 <div class="bar"><b>これはレビュー用のページです。</b>note に貼ったときの見え方を620px幅で再現しています。<b>リンクの埋め込み（カード）は、note では URL から作られる</b>ので、ここでは枠だけで示しています（X の投稿は X の埋め込みで表示）。気づいた点があれば教えてください。</div>
 
 <div class="note">
+<img class="eye" src="eyecatch.png?v=c3c48d8f" alt="">
 <h1>AIコンパニオン開発：顔認識編</h1>
 <p><b>シリーズ「AIコンパニオン開発（仮）」</b>　英語でゲームを遊ぶために作ったAIコンパニオンの記録です。全5回のうち、この記事は第4回です。</p>
 <ul><li><a href="https://note.com/rosso_blog/n/nf721676907a4">第1回 構想編：AIコンパニオン計画！英語で「GTA6」を遊びたい</a></li><li>第2回 紹介編（公開予定）</li><li>第3回 字幕編（公開予定）</li><li><b>第4回 顔認識編（この記事）</b></li><li>第5回 ナレッジ編（公開予定）</li></ul>
@@ -64,7 +65,6 @@ video{width:100%;display:block;margin:26px 0 6px;background:#000}
 <img src="img03.png?v=f61fe71d" alt="">
 <p class="cap">人物を特定するまでの4段階。</p>
 <h2>実写向けの顔認識モデルを使用</h2>
-<blockquote class="twitter-tweet" data-lang="ja" data-dnt="true"><a href="https://twitter.com/joeseppi_/status/2124575815069548867">https://x.com/joeseppi_/status/2124575815069548867</a></blockquote>
 <p>顔の処理には、オープンソースの顔認識ライブラリ <a href="https://github.com/deepinsight/insightface">InsightFace</a> のモデルを使っています。<a href="https://github.com/deepinsight/insightface/tree/master/detection/scrfd">SCRFD</a> は画面のどこに顔があるかを見つけるモデル、<a href="https://github.com/deepinsight/insightface/tree/master/recognition/arcface_torch">ArcFace</a> は見つけた顔を数値の並び（特徴量）に変えるモデルです。2つの顔の特徴量の類似度（どれだけ似ているか）で、同じ人かどうかを決めます。</p>
 <img src="img04.png?v=75403a99" alt="">
 <p class="cap">顔を見つけて、登録した顔と比べる流れ。</p>
